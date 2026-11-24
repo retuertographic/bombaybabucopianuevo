@@ -1,0 +1,76 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
+import { CheckIcon, ChevronDownIcon } from "./icons";
+import { SOURCE_ORIGIN } from "./data";
+
+export function LanguageSelect({ variant }: { variant: "menu" | "footer" }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  return (
+    <div ref={ref} className={cn("relative inline-flex flex-col", variant === "menu" && "w-full")}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          "flex w-full cursor-pointer items-center justify-between rounded-pill bg-transparent transition-colors hover:text-accent-light focus-visible:ring-2 focus-visible:ring-accent-light focus-visible:outline-none",
+          variant === "menu"
+            ? "py-4 font-display text-xl text-arena-100 md:text-3xl lg:py-3 lg:text-2xl"
+            : "h-11 text-sm font-semibold text-arena-500",
+        )}
+      >
+        <span>Español</span>
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-center transition-transform",
+            variant === "menu" ? "h-11 w-11 md:h-12 md:w-12" : "ml-2",
+            open && "rotate-180",
+          )}
+        >
+          {variant === "menu" ? <ChevronDownIcon /> : <ChevronDownIcon size={14} strokeWidth={2} />}
+        </span>
+      </button>
+      <div
+        role="menu"
+        aria-label="Idioma"
+        hidden={!open}
+        className="absolute bottom-full left-0 z-50 mb-2 w-full min-w-[11rem] overflow-hidden rounded-field border-[1.5px] border-arena-700 bg-arena-900 py-1 shadow-[0_16px_40px_rgba(0,0,0,.45)]"
+      >
+        <Link
+          role="menuitem"
+          href="/"
+          hrefLang="es"
+          lang="es"
+          aria-current="true"
+          className="flex items-center justify-between gap-4 px-4 py-2.5 text-md text-accent-light transition-colors hover:bg-arena-850 focus-visible:bg-arena-850 focus-visible:outline-none"
+        >
+          Español
+          <CheckIcon />
+        </Link>
+        <a
+          role="menuitem"
+          href={`${SOURCE_ORIGIN}/en`}
+          hrefLang="en"
+          lang="en"
+          className="flex items-center justify-between gap-4 px-4 py-2.5 text-md text-arena-100 transition-colors hover:bg-arena-850 focus-visible:bg-arena-850 focus-visible:outline-none"
+        >
+          English
+        </a>
+      </div>
+    </div>
+  );
+}
