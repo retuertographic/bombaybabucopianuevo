@@ -2,23 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { RESTAURANTS } from "./data";
 import { CheckIcon, CloseIcon, SearchIcon } from "./icons";
 import { Modal } from "./modal";
 import { useSiteState } from "./site-state";
 import { btn } from "./ui";
-
-// Approximate area coordinates, only used to sort by distance.
-const COORDS: Record<string, [number, number]> = {
-  torviscas: [28.086, -16.725],
-  "the-duke-shops": [28.098, -16.744],
-  "playa-paraiso": [28.118, -16.776],
-  "callao-salvaje": [28.128, -16.781],
-  "playa-la-arena": [28.229, -16.84],
-  "la-tejita": [28.041, -16.556],
-  mencey: [28.466, -16.254],
-  "la-gran-manzana": [28.05, -16.615],
-};
 
 function distance([a1, o1]: [number, number], [a2, o2]: [number, number]) {
   const dLat = a1 - a2;
@@ -47,35 +34,37 @@ function LocationPickerInner({
   onClose: () => void;
   onConfirm: (slug: string) => void;
 }) {
+  const { restaurants, dict } = useSiteState();
+  const d = dict.picker;
   const [selected, setSelected] = useState(initial);
   const [query, setQuery] = useState("");
   const [origin, setOrigin] = useState<[number, number] | null>(null);
-  const [geoMsg, setGeoMsg] = useState("Ordena los locales por cercanía");
+  const [geoMsg, setGeoMsg] = useState(d.sortHint);
 
   const list = useMemo(() => {
     const q = normalize(query.trim());
-    const items = RESTAURANTS.filter(
+    const items = restaurants.filter(
       (r) => !q || normalize(`${r.name} ${r.area} ${r.town}`).includes(q),
     );
-    if (origin) items.sort((a, b) => distance(COORDS[a.slug], origin) - distance(COORDS[b.slug], origin));
+    if (origin) items.sort((a, b) => distance([a.lat, a.lng], origin) - distance([b.lat, b.lng], origin));
     return items;
-  }, [query, origin]);
+  }, [query, origin, restaurants]);
 
-  const current = RESTAURANTS.find((r) => r.slug === selected) ?? RESTAURANTS[0];
+  const current = restaurants.find((r) => r.slug === selected) ?? restaurants[0];
 
   function useMyLocation() {
     if (!("geolocation" in navigator)) {
-      setGeoMsg("Tu navegador no permite obtener la ubicación");
+      setGeoMsg(d.geoUnsupported);
       return;
     }
-    setGeoMsg("Buscando tu ubicación…");
+    setGeoMsg(d.locating);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const o: [number, number] = [pos.coords.latitude, pos.coords.longitude];
         setOrigin(o);
-        setGeoMsg("Locales ordenados por cercanía");
+        setGeoMsg(d.sorted);
       },
-      () => setGeoMsg("No hemos podido obtener tu ubicación"),
+      () => setGeoMsg(d.geoError),
     );
   }
 
@@ -90,17 +79,17 @@ function LocationPickerInner({
         <div className="relative px-6 pt-7 md:px-8">
           <button
             type="button"
-            aria-label="Cerrar"
+            aria-label={dict.close}
             onClick={onClose}
             className="absolute top-5 right-5 flex h-11 w-11 items-center justify-center rounded-pill text-arena-500 hover:text-arena-100"
           >
             <CloseIcon />
           </button>
           <h2 id="selector-titulo" className="mb-2 text-2xl leading-tight md:text-3xl">
-            ¿Dónde cenamos hoy?
+            {d.title}
           </h2>
           <p className="mb-5 max-w-[42ch] text-base text-arena-500">
-            Elige el local más cercano para ver su horario y reservar tu mesa.
+            {d.text}
           </p>
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-arena-650" />
@@ -108,18 +97,18 @@ function LocationPickerInner({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar por zona o municipio"
-              aria-label="Buscar por zona o municipio"
+              placeholder={d.search}
+              aria-label={d.search}
               className="h-[50px] w-full rounded-field border-[1.5px] border-arena-600 bg-arena-950 pr-4 pl-12 text-md text-arena-100 outline-none placeholder:text-arena-650 focus:border-arena-100"
             />
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 md:px-8">
           <p className="mb-2 text-2xs font-bold tracking-[.18em] text-arena-650 uppercase">
-            {origin ? "Más cerca de ti" : "Todos los locales"}
+            {origin ? d.nearest : d.all}
           </p>
           {list.length === 0 ? (
-            <p className="py-4 text-base text-arena-500">No encontramos locales con esa búsqueda.</p>
+            <p className="py-4 text-base text-arena-500">{d.none}</p>
           ) : (
             <ul className="flex flex-col gap-1">
               {list.map((r) => {
@@ -165,7 +154,7 @@ function LocationPickerInner({
             }}
             className={cn(btn.primary, "w-full")}
           >
-            Continuar con {current.short}
+            {d.continueWith} {current.short}
           </button>
           <button
             type="button"
@@ -173,7 +162,7 @@ function LocationPickerInner({
             className="mt-3 flex w-full flex-col items-center rounded-card border border-arena-600 bg-arena-850 px-4 py-3 text-center hover:border-arena-500"
           >
             <span className="max-w-full min-w-0">
-              <span className="block text-base font-semibold text-arena-100">Usar mi ubicación actual</span>
+              <span className="block text-base font-semibold text-arena-100">{d.useLocation}</span>
               <span className="block truncate text-sm text-arena-500">{geoMsg}</span>
             </span>
           </button>
@@ -184,7 +173,8 @@ function LocationPickerInner({
 }
 
 export function CookieBanner() {
-  const { dialog, saveConsent } = useSiteState();
+  const { dialog, saveConsent, dict } = useSiteState();
+  const c = dict.cookies;
   const [custom, setCustom] = useState(false);
   const [analytics, setAnalytics] = useState(false);
   const [marketing, setMarketing] = useState(false);
@@ -199,7 +189,7 @@ export function CookieBanner() {
       <div className="relative flex h-dvh w-full animate-pop flex-col justify-center overflow-y-auto border-arena-800 bg-arena-900 md:h-auto md:max-h-[92vh] md:w-[460px] md:justify-start md:rounded-[16px] md:border">
         <button
           type="button"
-          aria-label="Cerrar"
+          aria-label={dict.close}
           onClick={() => saveConsent(false, false)}
           className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center text-arena-500 hover:text-arena-100"
         >
@@ -207,17 +197,17 @@ export function CookieBanner() {
         </button>
         <div className="px-6 pt-7">
           <h2 id="cookies-titulo" className="mb-1.5 text-2xl">
-            Usamos cookies
+            {c.title}
           </h2>
           <p className="text-base text-arena-500">
-            Usamos cookies para que la web funcione, entender cómo se usa y mostrarte contenido relevante.
+            {c.text}
           </p>
           {custom && (
             <ul className="mt-5 flex flex-col gap-2">
               {[
-                { label: "Necesarias", desc: "Imprescindibles para que la web funcione.", value: true, set: null },
-                { label: "Analítica", desc: "Nos ayudan a entender cómo se usa la web.", value: analytics, set: setAnalytics },
-                { label: "Marketing", desc: "Para mostrarte contenido relevante.", value: marketing, set: setMarketing },
+                { label: c.necessary[0], desc: c.necessary[1], value: true, set: null },
+                { label: c.analytics[0], desc: c.analytics[1], value: analytics, set: setAnalytics },
+                { label: c.marketing[0], desc: c.marketing[1], value: marketing, set: setMarketing },
               ].map((c) => (
                 <li key={c.label}>
                   <label className="flex items-center justify-between gap-4 rounded-field border border-arena-800 p-4">
@@ -241,10 +231,10 @@ export function CookieBanner() {
         <div className="mt-7 border-t border-arena-800 bg-arena-950/40 px-6 py-5 md:rounded-b-[16px]">
           <div className="grid grid-cols-2 gap-3">
             <button type="button" onClick={() => saveConsent(false, false)} className={cn(btn.outline, "h-10 w-full px-4 text-base")}>
-              Rechazar todo
+              {c.reject}
             </button>
             <button type="button" onClick={() => saveConsent(true, true)} className={cn(btn.outline, "h-10 w-full px-4 text-base")}>
-              Aceptar todas
+              {c.accept}
             </button>
           </div>
           <button
@@ -252,7 +242,7 @@ export function CookieBanner() {
             onClick={() => (custom ? saveConsent(analytics, marketing) : setCustom(true))}
             className={cn(btn.outlineAccent, "mt-3 h-10 w-full px-4 text-base")}
           >
-            {custom ? "Guardar preferencias" : "Personalizar"}
+            {custom ? c.save : c.customize}
           </button>
         </div>
       </div>

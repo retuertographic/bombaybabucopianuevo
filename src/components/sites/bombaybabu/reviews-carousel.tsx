@@ -1,29 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Review } from "./data";
 import { CloseIcon, StarIcon } from "./icons";
 import { Modal } from "./modal";
-import reviewsData from "./reviews.json";
+import { useSiteState } from "./site-state";
 
-const REVIEWS = reviewsData as Review[];
+export type ReviewItem = { name: string; place: string; text: string; rating: number };
 const PAGE_MS = 6000;
 
-function Stars() {
+function Stars({ rating, label }: { rating: number; label: string }) {
   return (
-    <div className="flex gap-1" aria-label="5 de 5">
+    <div className="flex gap-1" aria-label={label}>
       {Array.from({ length: 5 }, (_, i) => (
-        <StarIcon key={i} className="text-ambar-500" />
+        <StarIcon key={i} className={i < rating ? "text-ambar-500" : "text-arena-700"} />
       ))}
     </div>
   );
 }
 
-export function ReviewsCarousel() {
+export function ReviewsCarousel({ reviews: REVIEWS }: { reviews: ReviewItem[] }) {
+  const { dict } = useSiteState();
+  const d = dict.reviews;
   const listRef = useRef<HTMLUListElement>(null);
   const [pages, setPages] = useState(4);
   const [page, setPage] = useState(0);
-  const [openReview, setOpenReview] = useState<Review | null>(null);
+  const [openReview, setOpenReview] = useState<ReviewItem | null>(null);
   const [paused, setPaused] = useState(false);
 
   // Page count depends on how many cards fit (1 / 2 / 4 per view).
@@ -40,7 +41,7 @@ export function ReviewsCarousel() {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [REVIEWS.length]);
 
   const goTo = useCallback((p: number) => {
     const el = listRef.current;
@@ -83,7 +84,7 @@ export function ReviewsCarousel() {
       >
         <ul
           ref={listRef}
-          aria-label="Reseñas"
+          aria-label={d.list}
           aria-live="polite"
           className="mt-9 flex w-full max-w-full min-w-0 snap-x snap-mandatory [scrollbar-width:none] gap-5 overflow-x-auto lg:gap-6 [&::-webkit-scrollbar]:hidden"
         >
@@ -95,12 +96,12 @@ export function ReviewsCarousel() {
               <div className="h-full min-w-0 rounded-card border border-arena-800 bg-arena-900 transition-[transform,border-color,box-shadow] duration-300 hover:border-arena-700">
                 <button
                   type="button"
-                  aria-label={`Leer la reseña de ${r.name}`}
+                  aria-label={d.read(r.name)}
                   onClick={() => setOpenReview(r)}
                   className="flex h-full w-full flex-col p-6 text-left"
                 >
                   <div className="mb-4">
-                    <Stars />
+                    <Stars rating={r.rating} label={d.stars(r.rating)} />
                   </div>
                   <blockquote className="mb-6 line-clamp-5 min-h-[7.5em] text-base leading-normal break-words">
                     “{r.text}”
@@ -116,7 +117,7 @@ export function ReviewsCarousel() {
             </li>
           ))}
         </ul>
-        <div className="mt-6 flex justify-center gap-2" role="tablist" aria-label="Páginas de reseñas">
+        <div className="mt-6 flex justify-center gap-2" role="tablist" aria-label={d.pages}>
           {Array.from({ length: pages }, (_, i) => (
             <button
               key={i}
@@ -151,7 +152,7 @@ export function ReviewsCarousel() {
           <div className="relative flex max-h-[86vh] w-full animate-pop flex-col overflow-hidden rounded-[16px] border border-arena-800 bg-arena-900 md:w-[560px]">
             <button
               type="button"
-              aria-label="Cerrar"
+              aria-label={dict.close}
               onClick={() => setOpenReview(null)}
               className="absolute top-3 right-3 z-10 flex h-11 w-11 items-center justify-center rounded-pill bg-arena-950/70 text-arena-100 hover:bg-arena-950"
             >
@@ -167,7 +168,7 @@ export function ReviewsCarousel() {
                 </p>
               </div>
               <div className="mb-4">
-                <Stars />
+                <Stars rating={openReview.rating} label={d.stars(openReview.rating)} />
               </div>
               <blockquote className="text-base break-words whitespace-pre-line md:text-lg">“{openReview.text}”</blockquote>
             </div>

@@ -1,12 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { alternate } from "@/lib/routes";
+import type { Locale } from "@/lib/cms";
 import { CheckIcon, ChevronDownIcon } from "./icons";
-import { SOURCE_ORIGIN } from "./data";
+import { useSiteState } from "./site-state";
+import { DICT } from "./dict";
+
+const OPTIONS: Locale[] = ["es", "en"];
 
 export function LanguageSelect({ variant }: { variant: "menu" | "footer" }) {
+  const { locale, dict } = useSiteState();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -33,7 +41,7 @@ export function LanguageSelect({ variant }: { variant: "menu" | "footer" }) {
             : "h-11 text-sm font-semibold text-arena-500",
         )}
       >
-        <span>Español</span>
+        <span>{dict.langName}</span>
         <span
           className={cn(
             "flex shrink-0 items-center justify-center transition-transform",
@@ -46,30 +54,31 @@ export function LanguageSelect({ variant }: { variant: "menu" | "footer" }) {
       </button>
       <div
         role="menu"
-        aria-label="Idioma"
+        aria-label={dict.language}
         hidden={!open}
         className="absolute bottom-full left-0 z-50 mb-2 w-full min-w-[11rem] overflow-hidden rounded-field border-[1.5px] border-arena-700 bg-arena-900 py-1 shadow-[0_16px_40px_rgba(0,0,0,.45)]"
       >
-        <Link
-          role="menuitem"
-          href="/"
-          hrefLang="es"
-          lang="es"
-          aria-current="true"
-          className="flex items-center justify-between gap-4 px-4 py-2.5 text-md text-accent-light transition-colors hover:bg-arena-850 focus-visible:bg-arena-850 focus-visible:outline-none"
-        >
-          Español
-          <CheckIcon />
-        </Link>
-        <a
-          role="menuitem"
-          href={`${SOURCE_ORIGIN}/en`}
-          hrefLang="en"
-          lang="en"
-          className="flex items-center justify-between gap-4 px-4 py-2.5 text-md text-arena-100 transition-colors hover:bg-arena-850 focus-visible:bg-arena-850 focus-visible:outline-none"
-        >
-          English
-        </a>
+        {OPTIONS.map((l) => {
+          const current = l === locale;
+          return (
+            <Link
+              key={l}
+              role="menuitem"
+              href={alternate(pathname, l)}
+              hrefLang={l}
+              lang={l}
+              aria-current={current ? "true" : undefined}
+              onClick={() => setOpen(false)}
+              className={cn(
+                "flex items-center justify-between gap-4 px-4 py-2.5 text-md transition-colors hover:bg-arena-850 focus-visible:bg-arena-850 focus-visible:outline-none",
+                current ? "text-accent-light" : "text-arena-100",
+              )}
+            >
+              {DICT[l].langName}
+              {current && <CheckIcon />}
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

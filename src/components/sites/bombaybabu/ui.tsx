@@ -1,7 +1,7 @@
 import Image from "next/image";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ArrowUpRightIcon } from "./icons";
-import { sourceHref } from "./data";
 
 const BTN_BASE =
   "inline-flex items-center justify-center gap-2 h-12 px-6 rounded-button border-[1.5px] font-semibold text-md leading-none whitespace-nowrap transition-[background-color,border-color,color,transform] duration-200 active:scale-[0.98] cursor-pointer disabled:opacity-[.38] disabled:pointer-events-none";
@@ -15,12 +15,12 @@ export const btn = {
 
 export const IMAGE_BG = "overflow-hidden bg-[linear-gradient(140deg,#3a4b53_0%,#22323a_42%,#131c20_100%)]";
 
-/** Link to a page; out-of-scope routes resolve to the live source site. */
+/** Internal link (all routes are local; use href() from @/lib/routes). */
 export function SiteLink({ href, className, children, ...rest }: React.ComponentProps<"a"> & { href: string }) {
   return (
-    <a href={sourceHref(href)} className={className} {...rest}>
+    <Link href={href} className={className} {...rest}>
       {children}
-    </a>
+    </Link>
   );
 }
 

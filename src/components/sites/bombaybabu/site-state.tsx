@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { RESTAURANTS, type Restaurant } from "./data";
+import type { Locale } from "@/lib/cms";
+import type { Accent, RestaurantSummary } from "./data";
+import { DICT, type Dict } from "./dict";
 
 // Same storage keys the source site uses.
 const KEY_CONSENT = "bb_consentimiento";
@@ -11,8 +13,13 @@ const KEY_RESTAURANT = "bb_restaurante";
 type Dialog = "none" | "cookies" | "location" | "menu";
 
 type SiteState = {
-  restaurant: Restaurant;
+  locale: Locale;
+  dict: Dict;
+  restaurants: RestaurantSummary[];
+  restaurant: RestaurantSummary;
   setRestaurant: (slug: string) => void;
+  /** Restaurant pages force their own accent while mounted. */
+  setPageRestaurant: (slug: string | null) => void;
   dialog: Dialog;
   openDialog: (d: Dialog) => void;
   closeDialog: () => void;
@@ -36,21 +43,46 @@ function write(key: string, value: string) {
   }
 }
 
-export function SiteStateProvider({ children }: { children: React.ReactNode }) {
-  const [slug, setSlug] = useState(RESTAURANTS[0].slug);
+export function applyAccent(a: Accent) {
+  const s = document.documentElement.style;
+  s.setProperty("--accent-bg", a.bg);
+  s.setProperty("--accent-hover", a.hover);
+  s.setProperty("--accent-fg", a.fg);
+  s.setProperty("--accent-light", a.light);
+}
+
+export function SiteStateProvider({
+  locale,
+  restaurants,
+  defaultRestaurant,
+  children,
+}: {
+  locale: Locale;
+  restaurants: RestaurantSummary[];
+  defaultRestaurant: string;
+  children: React.ReactNode;
+}) {
+  const [slug, setSlug] = useState(defaultRestaurant);
+  const [pageSlug, setPageSlug] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>("none");
 
   // First visit flow observed on the source: cookies → location picker.
   useEffect(() => {
     const saved = read(KEY_RESTAURANT);
-    const next = saved && RESTAURANTS.some((r) => r.slug === saved) ? saved : null;
+    const next = saved && restaurants.some((r) => r.slug === saved) ? saved : null;
     const first: Dialog = !read(KEY_CONSENT) ? "cookies" : !read(KEY_LOCATION) ? "location" : "none";
-    // Hydrate client-only preferences after mount.
     queueMicrotask(() => {
       if (next) setSlug(next);
       setDialog(first);
     });
-  }, []);
+  }, [restaurants]);
+
+  const find = useCallback((s: string | null) => restaurants.find((r) => r.slug === s), [restaurants]);
+  const restaurant = find(slug) ?? restaurants[0];
+
+  useEffect(() => {
+    applyAccent((find(pageSlug) ?? restaurant).accent);
+  }, [pageSlug, restaurant, find]);
 
   const setRestaurant = useCallback((s: string) => {
     setSlug(s);
@@ -79,14 +111,18 @@ export function SiteStateProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<SiteState>(
     () => ({
-      restaurant: RESTAURANTS.find((r) => r.slug === slug) ?? RESTAURANTS[0],
+      locale,
+      dict: DICT[locale],
+      restaurants,
+      restaurant,
       setRestaurant,
+      setPageRestaurant: setPageSlug,
       dialog,
       openDialog: setDialog,
       closeDialog,
       saveConsent,
     }),
-    [slug, setRestaurant, dialog, closeDialog, saveConsent],
+    [locale, restaurants, restaurant, setRestaurant, dialog, closeDialog, saveConsent],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -96,4 +132,18 @@ export function useSiteState(): SiteState {
   const v = useContext(Ctx);
   if (!v) throw new Error("useSiteState must be used inside SiteStateProvider");
   return v;
+}
+
+/**
+ * Drop into a restaurant page: applies that restaurant's accent while mounted
+ * and, like the source, makes it the visitor's selected restaurant.
+ */
+export function PageRestaurant({ slug, select = true }: { slug: string; select?: boolean }) {
+  const { setPageRestaurant, setRestaurant } = useSiteState();
+  useEffect(() => {
+    setPageRestaurant(slug);
+    if (select) setRestaurant(slug);
+    return () => setPageRestaurant(null);
+  }, [slug, select, setPageRestaurant, setRestaurant]);
+  return null;
 }
