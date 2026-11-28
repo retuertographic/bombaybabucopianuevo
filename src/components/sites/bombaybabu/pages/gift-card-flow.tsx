@@ -4,7 +4,8 @@
 // buyer → summary) next to a live preview of the card. Mirrors the source's
 // GiftCardPurchase, including the saved draft (bb_cupon_borrador).
 // The source then redirects to the Redsys payment gateway; here the order is
-// validated by the local /api/cupon handler and no payment is taken.
+// sent via WhatsApp (wa.me, message prefilled) to GIFT_CARD_WHATSAPP and the
+// team arranges payment there.
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { href, type Locale } from "@/lib/routes";
@@ -12,7 +13,8 @@ import { cn } from "@/lib/utils";
 import { LOGO } from "../constants";
 import { IMAGE_BG, SiteLink } from "../ui";
 import { QrCode } from "./gift-card-qr";
-import { Checkbox, PhoneField, TextareaField, TextField, TxCheckIcon, TX_BTN_GHOST_LG, TX_BTN_LG } from "./tx-fields";
+import { Checkbox, PhoneField, TextareaField, TextField, TxCheckIcon, TX_BTN_GHOST_LG, TX_BTN_LG, WhatsAppIcon } from "./tx-fields";
+import { GIFT_CARD_WHATSAPP, openWhatsApp, whatsappMessage, whatsappUrl } from "../whatsapp";
 import {
   DEFAULT_DIAL_CODE,
   GIFT_STEP_FIELDS,
@@ -285,6 +287,7 @@ export function GiftCardPurchase({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [waUrl, setWaUrl] = useState("");
   const [code, setCode] = useState("BB-····-····");
   const headingRef = useRef<HTMLElement>(null);
 
@@ -331,40 +334,35 @@ export function GiftCardPurchase({
     if (s === "details") setForm((f) => ({ ...f, name: cleanName(f.name), email: cleanEmail(f.email) }));
     goTo(STEPS[STEPS.indexOf(s) + 1]);
   };
-  const pay = async () => {
+  // Sends the order to the gift-card WhatsApp number (wa.me, message prefilled).
+  // Synchronous so the browser treats opening WhatsApp as a user action.
+  const pay = () => {
     if (submitting) return;
     setSubmitError(null);
     setNotice(null);
-    const r = validateGift(payload(), locale, rules);
+    const p = payload();
+    const r = validateGift(p, locale, rules);
     if (!r.ok) return setErrors(r.errors);
     setSubmitting(true);
-    try {
-      const res = await fetch("/api/cupon", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload(), code, locale }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (body?.fields) setErrors(body.fields);
-        throw new Error("datos-invalidos");
-      }
-      // The source continues to its payment page (/cupon/pago?c=<code>), which
-      // hands the order to Redsys. No payment provider is connected here.
-      setNotice(
-        es
-          ? `Pedido ${body.code} listo para pagar. El pago con Redsys aún no está conectado, así que no se ha hecho ningún cargo ni se ha enviado el cupón.`
-          : `Order ${body.code} is ready to pay. Payment through Redsys is not connected yet, so no charge was made and no gift card was sent.`,
-      );
-    } catch {
-      setSubmitError(
-        es
-          ? "No hemos podido iniciar el pago. Revisa los datos e inténtalo de nuevo."
-          : "We could not start the payment. Check the details and try again.",
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    const text = whatsappMessage(es ? "Hola, quiero comprar un cupón regalo de Bombay Babu:" : "Hello, I'd like to buy a Bombay Babu gift card:", [
+      [es ? "Código" : "Code", code],
+      [es ? "Importe" : "Amount", eurGiftCard(p.amount)],
+      [es ? "Para" : "To", p.recipientName],
+      [es ? "Email del destinatario" : "Recipient email", p.recipientEmail],
+      [es ? "WhatsApp del destinatario" : "Recipient WhatsApp", p.recipientPhone ? `${p.recipientDialCode} ${formatPhone(p.recipientPhone)}` : ""],
+      [es ? "Mensaje" : "Message", p.message],
+      [es ? "De" : "From", p.name],
+      [es ? "Mi email" : "My email", p.email],
+    ]);
+    const url = whatsappUrl(GIFT_CARD_WHATSAPP, text);
+    openWhatsApp(url);
+    setWaUrl(url);
+    setNotice(
+      es
+        ? `Hemos abierto WhatsApp con tu pedido ${code}: pulsa Enviar para que nos llegue. Te responderemos por WhatsApp con el pago y, una vez pagado, enviamos el cupón.`
+        : `We opened WhatsApp with your order ${code}: press Send so it reaches us. We will reply on WhatsApp with how to pay and, once paid, send the gift card.`,
+    );
+    setSubmitting(false);
   };
 
   const names = es ? ["Importe", "Para quién", "Tus datos", "Resumen"] : ["Amount", "For whom", "Your details", "Summary"];
@@ -651,9 +649,9 @@ export function GiftCardPurchase({
                     <button type="button" onClick={pay} disabled={submitting} className={cn(TX_BTN_LG, "w-full")}>
                       {submitting
                         ? es
-                          ? "Un momento…"
-                          : "One moment…"
-                        : `${es ? "Pagar" : "Pay"} ${eurGiftCard(value)} ${es ? "y enviar el cupón" : "and send the gift card"}`}
+                          ? "Abriendo WhatsApp…"
+                          : "Opening WhatsApp…"
+                        : `${es ? "Pedir el cupón de" : "Order the"} ${eurGiftCard(value)} ${es ? "por WhatsApp" : "gift card via WhatsApp"}`}
                     </button>
                     {submitError && (
                       <p role="alert" className="mt-3 text-center text-base text-brasa-300">
@@ -661,16 +659,25 @@ export function GiftCardPurchase({
                       </p>
                     )}
                     {notice && (
-                      <p role="status" className="mt-3 rounded-card border border-arena-750 bg-arena-850 p-4 text-center text-base text-arena-100">
-                        {notice}
-                      </p>
+                      <div role="status" className="mt-3 rounded-card border border-arena-750 bg-arena-850 p-4 text-center text-base text-arena-100">
+                        <p>{notice}</p>
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-4 inline-flex h-12 items-center gap-2 rounded-button bg-[#25D366] px-6 text-md font-semibold text-[#0b1a12] transition-colors hover:bg-[#1fb857]"
+                        >
+                          <WhatsAppIcon size={18} />
+                          {es ? "Abrir WhatsApp" : "Open WhatsApp"}
+                        </a>
+                      </div>
                     )}
                     <BackButton es={es} onClick={() => goTo("details")} />
                   </div>
                   <p className="mt-3.5 text-center text-sm text-arena-650">
                     {es
-                      ? "Pago con Redsys, la pasarela de los bancos españoles. Tu tarjeta la tratas con tu banco: aquí no se guarda."
-                      : "Payment through Redsys, the Spanish banks’ gateway. Your card stays with your bank: nothing is stored here."}
+                      ? "El pedido se envía por WhatsApp. Te indicamos cómo pagar y, al recibir el pago, enviamos el cupón."
+                      : "The order is sent via WhatsApp. We tell you how to pay and, once we receive the payment, we send the gift card."}
                   </p>
                 </div>
               )}

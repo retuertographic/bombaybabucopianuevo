@@ -2,13 +2,13 @@
 
 // Booking card of /reservar · /en/book: restaurant photo + tabs ("Reservar mesa" /
 // "Eventos y grupos"), the two-step table booking (time → guest details) and the
-// two-step groups enquiry. Mirrors the source's BookingFlow; data goes to the
-// local route handlers under /api/reservas and /api/grupos.
+// two-step groups enquiry. Mirrors the source's BookingFlow; on submit the
+// details are sent to the restaurant's WhatsApp (wa.me with the message prefilled).
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { href, type Locale } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { useSiteState } from "../site-state";
+import { openWhatsApp, whatsappMessage, whatsappUrl } from "../whatsapp";
 import { btn, FillImage, IMAGE_BG } from "../ui";
 import {
   Checkbox,
@@ -79,32 +79,6 @@ function clearDraft() {
     localStorage.removeItem(DRAFT_KEY);
   } catch {
     /* storage unavailable */
-  }
-}
-
-function errorMessage(code: string, es: boolean): string {
-  switch (code) {
-    case "hueco-ocupado":
-      return es
-        ? "Nos han quitado esa hora mientras rellenabas. Elige otra, por favor."
-        : "That time was taken while you were filling in the form. Please pick another.";
-    case "grupo-grande":
-      return es
-        ? "Para grupos de más de ocho hace falta llamar: montamos la mesa a mano."
-        : "Groups over eight need a phone call: we set the table up by hand.";
-    case "fecha-pasada":
-    case "fecha-invalida":
-      return es ? "Esa fecha ya no vale. Elige otro día." : "That date is no longer valid. Pick another day.";
-    case "datos-invalidos":
-      return es ? "Revisa los datos marcados." : "Check the highlighted fields.";
-    case "no-configurado":
-      return es
-        ? "Las reservas por web están fuera de servicio ahora mismo. Llámanos y te sentamos igual."
-        : "Online booking is down right now. Call us and we will seat you anyway.";
-    default:
-      return es
-        ? "Algo ha fallado por nuestro lado. Inténtalo otra vez o llámanos."
-        : "Something failed on our side. Try again or give us a call.";
   }
 }
 
@@ -442,7 +416,7 @@ function GuestStep({
       )}
       <div className="mt-7">
         <button type="submit" disabled={submitting} className={cn(btn.primary, "max-sm:w-full w-full")}>
-          {submitting ? (es ? "Confirmando…" : "Confirming…") : es ? "Confirmar mesa" : "Confirm table"}
+          {submitting ? (es ? "Abriendo WhatsApp…" : "Opening WhatsApp…") : es ? "Reservar por WhatsApp" : "Book via WhatsApp"}
         </button>
       </div>
     </form>
@@ -484,50 +458,56 @@ function GroupsForm({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [waUrl, setWaUrl] = useState("");
   const [step, setStep] = useState<"evento" | "datos">("evento");
   const set = <K extends keyof GroupForm>(k: K, v: GroupForm[K]) => setState((s) => ({ ...s, [k]: v }));
   const current = restaurants.find((r) => r.slug === restaurant);
   const hours = info[restaurant] ?? { opens: "13:00", closes: "23:30", phone: "" };
 
-  const submit = async () => {
+  // Validates, then opens WhatsApp with the enquiry for the restaurant's mobile
+  // (synchronous, so the browser treats it as a user action and doesn't block it).
+  const submit = () => {
     if (sending) return;
     setSendError(null);
     const r = validateGroup(form, locale);
     if (!r.ok) return setErrors(r.errors);
     setErrors({});
-    setSending(true);
-    try {
-      const res = await fetch("/api/grupos", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, locale }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (body?.fields) setErrors(body.fields);
-        throw new Error("invalid-data");
-      }
-      setSent(true);
-    } catch {
-      setSendError(
-        es
-          ? "No hemos podido enviar la consulta. Revisa los datos o llámanos."
-          : "We could not send the enquiry. Check the details or call us.",
-      );
-    } finally {
-      setSending(false);
+    if (!current?.whatsapp) {
+      setSendError(es ? "Este restaurante no tiene WhatsApp. Llámanos, por favor." : "This restaurant has no WhatsApp. Please call us.");
+      return;
     }
+    setSending(true);
+    const text = whatsappMessage(
+      es ? `Hola, quiero hacer una consulta de grupo/evento en ${current.name}:` : `Hello, I'd like to enquire about a group/event at ${current.name}:`,
+      [
+        [es ? "Ocasión" : "Occasion", OCCASION_LABEL[form.occasion]?.[locale] ?? form.occasion],
+        [es ? "Personas" : "People", form.partySize],
+        [es ? "Día" : "Day", form.date ? shortDate(form.date, locale) : ""],
+        [es ? "Hora" : "Time", form.time || (es ? "Sin preferencia" : "No preference")],
+        [es ? "Fecha flexible" : "Flexible date", form.flexible ? (es ? "Sí" : "Yes") : (es ? "No" : "No")],
+        [es ? "Notas" : "Notes", form.notes],
+        [es ? "Nombre" : "Name", `${form.firstName} ${form.lastName}`.trim()],
+        ["Email", form.email],
+        [es ? "Teléfono" : "Phone", form.phone ? `${form.dialCode} ${form.phone}` : ""],
+      ],
+    );
+    const url = whatsappUrl(current.whatsapp, text);
+    openWhatsApp(url);
+    setWaUrl(url);
+    setSent(true);
+    setSending(false);
   };
 
   if (sent)
     return (
       <SentNotice
-        title={es ? "Consulta enviada" : "Enquiry sent"}
+        title={es ? "Consulta lista en WhatsApp" : "Enquiry ready in WhatsApp"}
         text={
           es
-            ? `Te llamamos para cerrar sala, hora y menú. Si tienes prisa, marca directamente, de ${hours.opens} a ${hours.closes}.`
-            : `We will call you to sort out the room, time and menu. If you are in a hurry, just call us, from ${hours.opens} to ${hours.closes}.`
+            ? `Hemos abierto WhatsApp con tu consulta: pulsa Enviar para que nos llegue. Te llamamos para cerrar sala, hora y menú. Si tienes prisa, marca directamente, de ${hours.opens} a ${hours.closes}.`
+            : `We opened WhatsApp with your enquiry: press Send so it reaches us. We will call you to sort out the room, time and menu. If you are in a hurry, just call us, from ${hours.opens} to ${hours.closes}.`
         }
+        whatsapp={{ url: waUrl, label: es ? "Abrir WhatsApp" : "Open WhatsApp" }}
         phone={hours.phone}
       />
     );
@@ -695,7 +675,7 @@ function GroupsForm({
         />
       </div>
       <button type="submit" disabled={sending} className={cn(TX_BTN_LG, "mt-7 w-full")}>
-        {sending ? (es ? "Enviando…" : "Sending…") : es ? "Enviar la consulta" : "Send the enquiry"}
+        {sending ? (es ? "Abriendo WhatsApp…" : "Opening WhatsApp…") : es ? "Enviar por WhatsApp" : "Send via WhatsApp"}
       </button>
       {sendError && (
         <p role="alert" className="mt-3 text-center text-base text-brasa-300">
@@ -749,7 +729,6 @@ export function BookingFlow({
   today: string;
 }) {
   const es = locale === "es";
-  const router = useRouter();
   const { restaurant, setRestaurant } = useSiteState();
   const [today, setToday] = useState(serverToday);
   const [tab, setTab] = useState<"mesa" | "grupos">("mesa");
@@ -760,6 +739,7 @@ export function BookingFlow({
   const [guest, setGuest] = useState<Guest>(EMPTY_GUEST);
   const [submitting, setSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [bookedUrl, setBookedUrl] = useState<string | null>(null);
   const [serverErrors, setServerErrors] = useState<Errors | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const lastSlug = useRef<string | null>(null);
@@ -801,31 +781,34 @@ export function BookingFlow({
     if (step !== "horario") headingRef.current?.focus();
   }, [step]);
 
-  async function confirm(g: Guest) {
-    setSubmitting(true);
+  // Validated guest details → WhatsApp message to the restaurant's mobile.
+  // Synchronous so the browser treats opening WhatsApp as a user action.
+  function confirm(g: Guest) {
     setGeneralError(null);
     setServerErrors(null);
     setGuest(g);
-    try {
-      const res = await fetch("/api/reservas", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ restaurant: restaurant.slug, date, time, partySize, guest: g, locale }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw { codigo: String(body.error ?? "desconocido"), campos: body.campos as Errors | undefined };
-      clearDraft();
-      router.push(`${href("book", locale)}/${es ? "confirmada" : "confirmed"}/${body.id}`);
-    } catch (e) {
-      const err = e as { codigo?: string; campos?: Errors };
-      setServerErrors(err.campos ?? null);
-      setGeneralError(errorMessage(err.codigo ?? "desconocido", es));
-      if (err.codigo === "hueco-ocupado") {
-        setTime("");
-        setStep("horario");
-      }
-      setSubmitting(false);
+    if (!restaurant.whatsapp) {
+      setGeneralError(es ? "Este restaurante no tiene WhatsApp. Llámanos, por favor." : "This restaurant has no WhatsApp. Please call us.");
+      return;
     }
+    setSubmitting(true);
+    const text = whatsappMessage(
+      es ? `Hola, quiero reservar mesa en ${restaurant.name}:` : `Hello, I'd like to book a table at ${restaurant.name}:`,
+      [
+        [es ? "Día" : "Day", shortDate(date, locale)],
+        [es ? "Hora" : "Time", time],
+        [es ? "Personas" : "People", partySize],
+        [es ? "Nombre" : "Name", `${g.firstName} ${g.lastName}`.trim()],
+        [es ? "Teléfono" : "Phone", g.phone ? `${g.dialCode} ${g.phone}` : ""],
+        ["Email", g.email],
+        [es ? "Notas" : "Notes", g.notes],
+      ],
+    );
+    const url = whatsappUrl(restaurant.whatsapp, text);
+    openWhatsApp(url);
+    clearDraft();
+    setBookedUrl(url);
+    setSubmitting(false);
   }
 
   const info0 = info[restaurant.slug] ?? { phone: "", opens: "13:00", closes: "23:30" };
@@ -860,7 +843,18 @@ export function BookingFlow({
           </div>
           <div className="flex flex-col">
             <Tabs locale={locale} tab={tab} onTab={setTab} />
-            {tab === "mesa" ? (
+            {tab === "mesa" && bookedUrl ? (
+              <SentNotice
+                title={es ? "Reserva lista en WhatsApp" : "Booking ready in WhatsApp"}
+                text={
+                  es
+                    ? `Hemos abierto WhatsApp con tu reserva para ${restaurant.name} (${shortDate(date, locale)}, ${time}, ${partySize} ${partySize === 1 ? "persona" : "personas"}). Pulsa Enviar para que nos llegue; el restaurante te confirmará la mesa por WhatsApp.`
+                    : `We opened WhatsApp with your booking for ${restaurant.name} (${shortDate(date, locale)}, ${time}, ${partySize} ${partySize === 1 ? "person" : "people"}). Press Send so it reaches us; the restaurant will confirm your table on WhatsApp.`
+                }
+                whatsapp={{ url: bookedUrl, label: es ? "Abrir WhatsApp" : "Open WhatsApp" }}
+                phone={info0.phone}
+              />
+            ) : tab === "mesa" ? (
               step === "horario" ? (
                 <ScheduleStep
                   locale={locale}

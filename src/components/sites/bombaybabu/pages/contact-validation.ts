@@ -1,4 +1,4 @@
-// Contact form rules ported from the source (shared by the client form and /api/contacto).
+// Contact form rules ported from the source (used by the client form).
 import type { Locale } from "@/lib/routes";
 
 export const ERRORS = {

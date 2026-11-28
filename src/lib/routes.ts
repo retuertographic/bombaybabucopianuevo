@@ -92,11 +92,7 @@ export function alternate(pathname: string, to: Locale): string {
   }
   const parts = pathname.split("/").filter(Boolean);
   if (from === "en") parts.shift();
-  // booking confirmation and gift-card payment error sub-pages
-  const SUB: Record<Locale, string[]> = { es: ["reservar", "confirmada"], en: ["book", "confirmed"] };
-  if (parts[0] === SUB[from][0] && parts[1] === SUB[from][1] && parts[2]) {
-    return to === "es" ? `/reservar/confirmada/${parts[2]}` : `/en/book/confirmed/${parts[2]}`;
-  }
+  // gift-card payment error sub-page
   if ((from === "es" && parts[0] === "cupon" && parts[1] === "error") || (from === "en" && parts[0] === "gift-card" && parts[1] === "error")) {
     return to === "es" ? "/cupon/error" : "/en/gift-card/error";
   }

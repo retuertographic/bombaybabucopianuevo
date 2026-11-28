@@ -31,7 +31,8 @@ Local route: `/` → `src/app/page.tsx`, components in `src/components/sites/bom
   layouts (`src/app/(es)`, `src/app/en`). Language switcher maps every page to its equivalent.
 - Pages: home, cartas + 10 menus, restaurantes + 8 restaurants + offers, reservar (+ confirmation), pedir,
   cupon (+ payment error), nosotros, contacto, halal, legal, terminos, privacidad, cookies — es and en.
-- Forms post to local stubs in `src/app/api/` (reservas, reservas/disponibilidad, grupos, cupon, contacto)
-  that validate and return success without contacting anyone. They must be wired to real booking, e-mail and
-  Redsys payment providers before going live.
+- Forms are sent through WhatsApp click-to-chat (`src/components/sites/bombaybabu/whatsapp.ts`): after
+  validation the visitor's WhatsApp opens with the message prefilled and they press Send. Booking, groups and
+  contact go to the chosen restaurant's mobile (CMS `mobile`); gift-card orders go to +34 660 29 29 29
+  (`GIFT_CARD_WHATSAPP`). Free time slots are still computed by `/api/reservas/disponibilidad`.
 - No link points to the source domain (verified by crawling all 66 local pages).

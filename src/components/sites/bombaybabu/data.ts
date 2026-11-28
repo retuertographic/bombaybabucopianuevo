@@ -16,6 +16,8 @@ export type RestaurantSummary = {
   accent: Accent;
   lat: number;
   lng: number;
+  /** WhatsApp number (restaurant mobile) in international format, e.g. 34606549534. */
+  whatsapp: string;
 };
 
 export const RESTAURANTS: RestaurantSummary[] = restaurants().map((r) => ({
@@ -28,6 +30,7 @@ export const RESTAURANTS: RestaurantSummary[] = restaurants().map((r) => ({
   accent: r.accent,
   lat: r.location?.lat ?? 0,
   lng: r.location?.lng ?? 0,
+  whatsapp: r.mobile ? `34${String(r.mobile).replace(/\D/g, "")}` : "",
 }));
 
 export const DEFAULT_RESTAURANT = restaurants().find((r) => r.isDefault)?.slug.current ?? RESTAURANTS[0].slug;

@@ -1,14 +1,14 @@
 "use client";
 
 // Contact form: same fields, validation rules, messages and success state as the source.
-// It posts to the local /api/contacto route handler (see that file).
+// On submit it opens WhatsApp with the message for the selected restaurant.
 import Image from "next/image";
 import { useState } from "react";
 import type { Locale } from "@/lib/routes";
-import { CheckIcon } from "../icons";
 import { useSiteState } from "../site-state";
 import { btn, IMAGE_BG } from "../ui";
-import { PhoneIcon } from "./contact-icons";
+import { SentNotice } from "./tx-fields";
+import { openWhatsApp, whatsappMessage, whatsappUrl } from "../whatsapp";
 import {
   cleanDialCode,
   cleanEmail,
@@ -175,27 +175,6 @@ function PhoneField({
   );
 }
 
-function SentNotice({ title, text, phone }: { title: string; text: string; phone?: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center p-6 text-center md:p-10 ">
-      <span aria-hidden="true" className="mb-6 flex h-16 w-16 items-center justify-center rounded-pill bg-[#2e5d4b] text-arena-50">
-        <CheckIcon size={30} />
-      </span>
-      <h2 className="mb-3 text-2xl md:text-3xl">{title}</h2>
-      <p className="max-w-[46ch] text-base text-arena-500">{text}</p>
-      {phone && (
-        <a
-          href={`tel:+34${phone}`}
-          className="mt-6 inline-flex h-12 items-center gap-2 rounded-button border-[1.5px] border-arena-600 px-6 text-md font-semibold hover:border-arena-500"
-        >
-          <PhoneIcon size={18} className="text-accent-light" />
-          <span className="tabular">{`${phone.slice(0, 3)} ${phone.slice(3, 5)} ${phone.slice(5, 7)} ${phone.slice(7)}`}</span>
-        </a>
-      )}
-    </div>
-  );
-}
-
 export function ContactForm({ locale, phones }: { locale: Locale; phones: Record<string, string> }) {
   const es = locale === "es";
   const { restaurant, restaurants, setRestaurant } = useSiteState();
@@ -204,10 +183,13 @@ export function ContactForm({ locale, phones }: { locale: Locale; phones: Record
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [waUrl, setWaUrl] = useState("");
   const values: Values = { ...form, restaurant: restaurant.slug };
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  // Validates, then opens WhatsApp with the message addressed to the selected
+  // restaurant's mobile (must stay synchronous so the browser doesn't block it).
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (sending) return;
     setFailure(null);
@@ -217,26 +199,25 @@ export function ContactForm({ locale, phones }: { locale: Locale; phones: Record
       return;
     }
     setErrors({});
-    setSending(true);
-    try {
-      const res = await fetch("/api/contacto", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...values, locale }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { fields?: Errors };
-      if (!res.ok) {
-        if (body.fields) setErrors(body.fields);
-        throw new Error("invalid-data");
-      }
-      setSent(true);
-    } catch {
-      setFailure(
-        es ? "No hemos podido enviar el mensaje. Revisa los datos o llámanos." : "We could not send the message. Check the details or call us.",
-      );
-    } finally {
-      setSending(false);
+    if (!restaurant.whatsapp) {
+      setFailure(es ? "Este restaurante no tiene WhatsApp. Llámanos, por favor." : "This restaurant has no WhatsApp. Please call us.");
+      return;
     }
+    setSending(true);
+    const text = whatsappMessage(
+      es ? `Hola, os escribo desde la web (contacto) para ${restaurant.name}:` : `Hello, I'm writing from the website (contact) to ${restaurant.name}:`,
+      [
+        [es ? "Nombre" : "Name", form.name],
+        ["Email", form.email],
+        [es ? "Teléfono" : "Phone", form.phone ? `${form.dialCode} ${form.phone}` : ""],
+        [es ? "Mensaje" : "Message", form.message],
+      ],
+    );
+    const url = whatsappUrl(restaurant.whatsapp, text);
+    openWhatsApp(url);
+    setWaUrl(url);
+    setSent(true);
+    setSending(false);
   }
 
   return (
@@ -265,12 +246,13 @@ export function ContactForm({ locale, phones }: { locale: Locale; phones: Record
       </div>
       {sent ? (
         <SentNotice
-          title={es ? "Mensaje enviado" : "Message sent"}
+          title={es ? "Mensaje listo en WhatsApp" : "Message ready in WhatsApp"}
           text={
             es
-              ? "Te contestamos en cuanto lo veamos. Si es urgente, llama al restaurante."
-              : "We will reply as soon as we see it. If it is urgent, call the restaurant."
+              ? "Hemos abierto WhatsApp con tu mensaje para el restaurante: pulsa Enviar para que nos llegue. Te contestamos en cuanto lo veamos; si es urgente, llama al restaurante."
+              : "We opened WhatsApp with your message for the restaurant: press Send so it reaches us. We will reply as soon as we see it; if it is urgent, call the restaurant."
           }
+          whatsapp={{ url: waUrl, label: es ? "Abrir WhatsApp" : "Open WhatsApp" }}
           phone={phones[restaurant.slug]}
         />
       ) : (
@@ -360,7 +342,7 @@ export function ContactForm({ locale, phones }: { locale: Locale; phones: Record
             </div>
           </div>
           <button type="submit" disabled={sending} className={`${btn.primaryLg} mt-6 w-full`}>
-            {sending ? (es ? "Enviando…" : "Sending…") : es ? "Enviar mensaje" : "Send message"}
+            {sending ? (es ? "Abriendo WhatsApp…" : "Opening WhatsApp…") : es ? "Enviar por WhatsApp" : "Send via WhatsApp"}
           </button>
           {failure && (
             <p role="alert" className="mt-3 text-center text-base text-brasa-300">
