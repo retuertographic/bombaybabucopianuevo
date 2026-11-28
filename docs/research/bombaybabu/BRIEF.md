@@ -23,5 +23,15 @@ Local route: `/` → `src/app/page.tsx`, components in `src/components/sites/bom
 - First visit: cookie dialog → location picker ("¿Dónde cenamos hoy?"). Uses the source's localStorage keys `bb_consentimiento`, `bb_ubicacion`; selection saved in `bb_restaurante`.
 - Menu overlay (dialog) with featured dish card + nav + language dropdown.
 
-## Out of scope
-All inner pages (/cartas, /carta/*, /restaurantes/*, /reservar, /pedir, /cupon, /nosotros, /contacto, legal, /en) link to the live source site via `sourceHref()`.
+## Whole-site clone (all 62 source URLs + /carta/empresas)
+- Content: `src/content/cms.json` is a snapshot of the source's public Sanity dataset (gift-card orders with
+  buyer personal data and the restaurants' redeem passwords were excluded). Images in `public/sites/bombaybabu/cms/`.
+  Access via `src/lib/cms.ts` (server-only).
+- Routing: Spanish at the root, English under `/en` with translated URLs (`src/lib/routes.ts`), two root
+  layouts (`src/app/(es)`, `src/app/en`). Language switcher maps every page to its equivalent.
+- Pages: home, cartas + 10 menus, restaurantes + 8 restaurants + offers, reservar (+ confirmation), pedir,
+  cupon (+ payment error), nosotros, contacto, halal, legal, terminos, privacidad, cookies — es and en.
+- Forms post to local stubs in `src/app/api/` (reservas, reservas/disponibilidad, grupos, cupon, contacto)
+  that validate and return success without contacting anyone. They must be wired to real booking, e-mail and
+  Redsys payment providers before going live.
+- No link points to the source domain (verified by crawling all 66 local pages).
