@@ -2,10 +2,9 @@ import type { Locale } from "@/lib/cms";
 import { href, type RouteKey } from "@/lib/routes";
 import { footerMenus, RESTAURANTS, SOCIAL } from "./data";
 import { DICT } from "./dict";
-import { BagIcon, CutleryIcon, SOCIAL_ICONS } from "./icons";
+import { SOCIAL_ICONS } from "./icons";
 import { LanguageSelect } from "./language-select";
 import { ManageCookiesButton } from "./manage-cookies";
-import { SiteLink } from "./ui";
 import { ActiveLink } from "./active-link";
 
 const EYEBROW = "mb-4 text-2xs font-bold tracking-[.16em] text-arena-650 uppercase";
@@ -103,39 +102,5 @@ export function Footer({ locale }: { locale: Locale }) {
         </div>
       </div>
     </footer>
-  );
-}
-
-/** Floating action bar shown only on mobile. */
-export function MobileDock({ locale }: { locale: Locale }) {
-  const d = DICT[locale].dock;
-  return (
-    <>
-      <div aria-hidden="true" className="h-28 md:hidden" />
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex animate-rise-late justify-center px-5 pb-5 md:hidden">
-        <div className="pointer-events-auto flex w-full items-center gap-2 rounded-pill border border-arena-600 bg-arena-950/90 p-2.5 shadow-[0_8px_32px_-4px_rgba(0,0,0,.7)] backdrop-blur-lg">
-          <SiteLink
-            href={href("order", locale)}
-            aria-label={d.order}
-            className="flex h-13 w-13 shrink-0 items-center justify-center rounded-pill border border-arena-600 bg-arena-900/90 text-arena-100"
-          >
-            <BagIcon />
-          </SiteLink>
-          <SiteLink
-            href={href("book", locale)}
-            className="inline-flex h-13 min-w-0 flex-1 items-center justify-center truncate rounded-pill bg-accent px-5 text-md font-semibold text-accent-fg"
-          >
-            {d.book}
-          </SiteLink>
-          <SiteLink
-            href={href("menus", locale)}
-            aria-label={d.menu}
-            className="flex h-13 w-13 shrink-0 items-center justify-center rounded-pill border border-arena-600 bg-arena-900/90 text-arena-100"
-          >
-            <CutleryIcon />
-          </SiteLink>
-        </div>
-      </div>
-    </>
   );
 }

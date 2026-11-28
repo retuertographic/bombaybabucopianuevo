@@ -2,7 +2,8 @@ import { deref, homePage, image, menus, type Locale } from "@/lib/cms";
 import { href } from "@/lib/routes";
 import { DEFAULT_RESTAURANT, RESTAURANTS } from "./data";
 import { CookieBanner, LocationPicker } from "./dialogs";
-import { Footer, MobileDock } from "./footer";
+import { Footer } from "./footer";
+import { MobileDock } from "./mobile-dock";
 import { Header, type FeaturedDishProps } from "./header";
 import { RevealObserver } from "./reveal";
 import { SiteStateProvider } from "./site-state";
@@ -42,7 +43,7 @@ export function SiteShell({ locale, children }: { locale: Locale; children: Reac
         </main>
         <Footer locale={locale} />
       </div>
-      <MobileDock locale={locale} />
+      <MobileDock />
       <CookieBanner />
       <LocationPicker />
       <RevealObserver />

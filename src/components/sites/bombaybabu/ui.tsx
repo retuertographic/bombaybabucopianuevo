@@ -8,7 +8,7 @@ const BTN_BASE =
 
 export const btn = {
   primary: `${BTN_BASE} bg-accent text-accent-fg border-transparent hover:bg-accent-hover`,
-  primaryLg: `${BTN_BASE} bg-accent text-accent-fg border-transparent hover:bg-accent-hover h-14 px-8 text-lg max-sm:w-full`,
+  primaryLg: `${BTN_BASE} bg-accent text-accent-fg border-transparent hover:bg-accent-hover h-14 px-8 max-sm:w-full` /* source: text-md wins over text-lg */,
   outline: `${BTN_BASE} bg-transparent text-arena-100 border-arena-600 hover:border-arena-500`,
   outlineAccent: `${BTN_BASE} bg-transparent text-accent-light border-accent-light hover:bg-accent/10`,
 };
