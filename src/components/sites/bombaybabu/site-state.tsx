@@ -136,9 +136,9 @@ export function useSiteState(): SiteState {
 
 /**
  * Drop into a restaurant page: applies that restaurant's accent while mounted
- * and, like the source, makes it the visitor's selected restaurant.
+ * (the source does not change the saved selection; pass select to do so).
  */
-export function PageRestaurant({ slug, select = true }: { slug: string; select?: boolean }) {
+export function PageRestaurant({ slug, select = false }: { slug: string; select?: boolean }) {
   const { setPageRestaurant, setRestaurant } = useSiteState();
   useEffect(() => {
     setPageRestaurant(slug);

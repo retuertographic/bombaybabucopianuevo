@@ -6,7 +6,7 @@ import { Modal } from "./modal";
 import { useSiteState } from "./site-state";
 
 export type ReviewItem = { name: string; place: string; text: string; rating: number };
-const PAGE_MS = 6000;
+const PAGE_MS = 7000; // source: 7s per page
 
 function Stars({ rating, label }: { rating: number; label: string }) {
   return (

@@ -17,7 +17,8 @@ export function ActiveLink({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const active = pathname === href;
+  // Also active on sub-pages (e.g. a restaurant's offers page), as in the source footer.
+  const active = pathname === href || (href !== "/" && href !== "/en" && pathname.startsWith(`${href}/`));
   return (
     <Link href={href} aria-current={active ? "page" : undefined} className={cn(className, active && activeClassName)}>
       {children}
